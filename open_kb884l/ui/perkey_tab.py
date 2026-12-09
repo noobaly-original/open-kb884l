@@ -52,7 +52,7 @@ class PerKeyTab(QWidget):
 
         self._auto_timer = QTimer(self)
         self._auto_timer.setSingleShot(True)
-        self._auto_timer.setInterval(250)
+        self._auto_timer.setInterval(80)
         self._auto_timer.timeout.connect(self._emit_apply)
 
         root = QVBoxLayout(self)
@@ -128,7 +128,7 @@ class PerKeyTab(QWidget):
         self.bright_slider.setValue(5)
         self.bright_slider.setFixedWidth(90)
         self.bright_slider.valueChanged.connect(
-            lambda v: self.bright_lbl.setText(f"Brightness: {v}")
+            lambda v: (self.bright_lbl.setText(f"Brightness: {v}"), self._maybe_auto_apply())
         )
         row2.addWidget(self.bright_slider)
 
@@ -170,6 +170,7 @@ class PerKeyTab(QWidget):
         row4.addWidget(self.redo_btn)
 
         self.auto_cb = QCheckBox("Auto-Apply")
+        self.auto_cb.setChecked(True)
         row4.addWidget(self.auto_cb)
         row4.addStretch()
 

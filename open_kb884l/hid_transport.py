@@ -45,6 +45,8 @@ class HIDTransport(Protocol):
 
     def close(self) -> None: ...
 
+    def probe_connected(self) -> bool: ...
+
     def send_feature_packet(
         self, payload64: bytes, delay_ms: int = 15, check_ack: bool = True
     ) -> bool: ...
@@ -80,6 +82,9 @@ class MockTransport:
 
     def close(self) -> None:
         self._connected = False
+
+    def probe_connected(self) -> bool:
+        return self._connected
 
     def _log(self, channel: str, direction: str, data: bytes, status: str) -> None:
         if self._logger:
@@ -296,6 +301,21 @@ class Win32HIDTransport:
         with self._lock:
             self._close_unlocked()
 
+    def probe_connected(self) -> bool:
+        """Check if the KB884L control interface is present; auto-open or close stale handles."""
+        if sys.platform != "win32":
+            return False
+        paths = _enumerate_kb884l_paths()
+        present = (USAGE_PAGE_CTRL, USAGE_CTRL) in paths
+        with self._lock:
+            if not present:
+                if self._h_ctrl is not None or self._h_lcd is not None:
+                    self._close_unlocked()
+                return False
+            if self._h_ctrl is not None:
+                return True
+        return self.open()
+
     def send_feature_packet(
         self, payload64: bytes, delay_ms: int = 15, check_ack: bool = True
     ) -> bool:
@@ -310,6 +330,7 @@ class Win32HIDTransport:
             time.sleep(delay_ms / 1000.0)
             if not _hid.HidD_SetFeature(ctypes.c_void_p(self._h_ctrl), buf, 65):
                 self._log("FF13", "TX", pkt, "SetFeature FAILED")
+                self._close_unlocked()
                 return False
 
             if not check_ack:
@@ -346,6 +367,7 @@ class Win32HIDTransport:
                 ctypes.c_void_p(self._h_lcd), out_buf, 4097, ctypes.byref(written), None
             ):
                 self._log("FF68", "TX", pkt[:16], "WriteFile FAILED")
+                self._close_unlocked()
                 return False
             in_buf = ctypes.create_string_buffer(65)
             read_bytes = wintypes.DWORD(0)
@@ -353,6 +375,7 @@ class Win32HIDTransport:
                 ctypes.c_void_p(self._h_lcd), in_buf, 65, ctypes.byref(read_bytes), None
             ):
                 self._log("FF68", "RX", b"", "ReadFile FAILED")
+                self._close_unlocked()
                 return False
             self._log("FF68", "TX/RX", in_buf.raw[:8], "4096B OK")
             return True

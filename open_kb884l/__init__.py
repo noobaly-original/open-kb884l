@@ -1,6 +1,6 @@
 """open-kb884l: Open-source driver and configurator for the Havit KB884L."""
 
-__version__ = "0.1.0"
+__version__ = "0.1.3"
 VID = 0x05AC
 PID = 0x024F
 USAGE_PAGE_CTRL = 0xFF13

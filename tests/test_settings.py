@@ -14,7 +14,14 @@ class TestSettings(unittest.TestCase):
     def test_settings_roundtrip(self):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp) / "settings.json"
-            s = AppSettings(minimize_to_tray=False, start_minimized=True, last_profile_path="foo.json")
+            s = AppSettings(
+                minimize_to_tray=False,
+                start_minimized=True,
+                auto_apply_perkey=True,
+                auto_apply_lighting=False,
+                last_applied_kind="perkey",
+                last_profile_path="foo.json",
+            )
             save_settings(s, p)
             loaded = load_settings(p)
             self.assertEqual(loaded, s)

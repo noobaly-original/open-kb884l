@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from typing import Callable
 
-from PyQt6.QtCore import QObject, QThread, pyqtSignal
+from PyQt6.QtCore import QObject, QThread, QTimer, pyqtSignal
 from PyQt6.QtGui import QAction, QCloseEvent, QColor, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (
     QApplication,
@@ -92,9 +92,11 @@ class MainWindow(QMainWindow):
         self._tray_notified = False
         self._signals = _TaskSignals()
         self._active_worker: _HidWorker | None = None
+        self._pending_task: tuple[str, Callable[[], bool]] | None = None
         self._demo = demo
         self._transport = create_transport(demo=demo, logger=self._on_packet_logged)
         self._controller = KB884LController(self._transport)
+        self._was_connected = self._transport.is_connected
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -184,6 +186,11 @@ class MainWindow(QMainWindow):
         self._wire_signals()
         self._restore_persistent_state()
         self._update_badge()
+
+        self._reconnect_timer = QTimer(self)
+        self._reconnect_timer.setInterval(5000)
+        self._reconnect_timer.timeout.connect(self._check_device_connection)
+        self._reconnect_timer.start()
 
     def _setup_tray(self) -> None:
         self.tray_icon: QSystemTrayIcon | None = None
@@ -299,10 +306,12 @@ class MainWindow(QMainWindow):
         self.settings_tab.minimizeToTrayRequested.connect(self.minimize_to_tray)
 
     def _on_apply_lighting(self, cfg: LightingConfig) -> None:
+        self._settings.last_applied_kind = "lighting"
         self._save_persistent_state()
         self._run_hid("Apply Lighting", lambda: self._controller.apply_lighting(cfg))
 
     def _on_apply_perkey(self, cols: dict, br: int) -> None:
+        self._settings.last_applied_kind = "perkey"
         self._save_persistent_state()
         self._run_hid(
             "Apply Per-Key RGB",
@@ -323,8 +332,11 @@ class MainWindow(QMainWindow):
         btn = self._nav_group.button(tab_idx)
         if btn:
             btn.setChecked(True)
+        self.perkey_tab.bright_slider.blockSignals(True)
         self.perkey_tab.bright_slider.setValue(self._settings.per_key_brightness)
+        self.perkey_tab.bright_slider.blockSignals(False)
         self.perkey_tab.auto_cb.setChecked(self._settings.auto_apply_perkey)
+        self.lighting_tab.auto_cb.setChecked(self._settings.auto_apply_lighting)
 
         state_path = get_state_path()
         if state_path.exists():
@@ -351,6 +363,7 @@ class MainWindow(QMainWindow):
     def _save_persistent_state(self) -> None:
         self._settings.per_key_brightness = self.perkey_tab.bright_slider.value()
         self._settings.auto_apply_perkey = self.perkey_tab.auto_cb.isChecked()
+        self._settings.auto_apply_lighting = self.lighting_tab.auto_cb.isChecked()
         self._settings.active_tab = self.stack.currentIndex()
         self._settings.window_width = self.width()
         self._settings.window_height = self.height()
@@ -376,7 +389,7 @@ class MainWindow(QMainWindow):
 
     def _run_hid(self, label: str, fn: Callable[[], bool]) -> None:
         if self._active_worker and self._active_worker.isRunning():
-            self.statusBar().showMessage("Busy with previous HID operation...", 2500)
+            self._pending_task = (label, fn)
             return
         self.statusBar().showMessage(f"{label}...")
         self._active_worker = _HidWorker(fn, label, self._signals)
@@ -385,11 +398,44 @@ class MainWindow(QMainWindow):
     def _on_task_done(self, label: str, ok: bool) -> None:
         msg = f"{label}: Success" if ok else f"{label}: Failed (check connection)"
         self.statusBar().showMessage(msg, 4000)
+        if not ok:
+            self._was_connected = self._transport.is_connected
+            self._update_badge()
+        if self._pending_task is not None:
+            next_label, next_fn = self._pending_task
+            self._pending_task = None
+            self._run_hid(next_label, next_fn)
+
+    def _check_device_connection(self) -> None:
+        if self._demo or (self._active_worker and self._active_worker.isRunning()):
+            return
+        now_connected = self._transport.probe_connected()
+        if now_connected != self._was_connected:
+            self._was_connected = now_connected
+            self._update_badge()
+            if now_connected:
+                self.statusBar().showMessage("Reconnected to KB884L — re-applying colors...", 4000)
+                self._reapply_last_colors()
+            else:
+                self.statusBar().showMessage("KB884L disconnected — waiting to reconnect...", 4000)
+
+    def _reapply_last_colors(self) -> None:
+        if self._settings.last_applied_kind == "perkey":
+            cols = self.perkey_tab.get_colors()
+            br = self.perkey_tab.bright_slider.value()
+            self._run_hid(
+                "Auto-Restore Per-Key RGB",
+                lambda: self._controller.apply_per_key_rgb(cols, brightness=br, activate_mode=True),
+            )
+        else:
+            cfg = self.lighting_tab.current_config()
+            self._run_hid("Auto-Restore Lighting", lambda: self._controller.apply_lighting(cfg))
 
     def _reconnect(self) -> None:
         self._transport.close()
         self._transport = create_transport(demo=self._demo, logger=self._on_packet_logged)
         self._controller = KB884LController(self._transport)
+        self._was_connected = self._transport.is_connected
         self._update_badge()
 
     def _toggle_demo(self, checked: bool) -> None:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtCore import Qt, QTimer, pyqtSignal
 from PyQt6.QtGui import QColor
 from PyQt6.QtWidgets import (
     QCheckBox,
@@ -36,6 +36,10 @@ class LightingTab(QWidget):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._color = QColor(0, 206, 201)
+        self._auto_timer = QTimer(self)
+        self._auto_timer.setSingleShot(True)
+        self._auto_timer.setInterval(80)
+        self._auto_timer.timeout.connect(self._emit_apply)
 
         root = QVBoxLayout(self)
         root.setSpacing(14)
@@ -57,10 +61,12 @@ class LightingTab(QWidget):
         for mode, name in LIGHTING_MODE_NAMES.items():
             self.mode_combo.addItem(name, mode)
         self.mode_combo.setCurrentIndex(5)  # Colourful
+        self.mode_combo.currentIndexChanged.connect(self._maybe_auto_apply)
         row1.addWidget(self.mode_combo, 1)
 
         self.random_cb = QCheckBox("Random Color")
         self.random_cb.setChecked(True)
+        self.random_cb.toggled.connect(self._maybe_auto_apply)
         row1.addWidget(self.random_cb)
 
         self.color_btn = QPushButton("Pick Color")
@@ -90,11 +96,15 @@ class LightingTab(QWidget):
         dir_box.addWidget(QLabel("Direction"))
         self.dir_combo = QComboBox()
         self.dir_combo.addItems(["Left → Right", "Right → Left", "Up → Down", "Down → Up"])
+        self.dir_combo.currentIndexChanged.connect(self._maybe_auto_apply)
         dir_box.addWidget(self.dir_combo)
         sliders.addLayout(dir_box)
         cl.addLayout(sliders)
 
         actions = QHBoxLayout()
+        self.auto_cb = QCheckBox("Auto-Apply")
+        self.auto_cb.setChecked(True)
+        actions.addWidget(self.auto_cb)
         actions.addStretch()
         apply_btn = QPushButton("Apply Lighting")
         apply_btn.setObjectName("AccentBtn")
@@ -110,7 +120,7 @@ class LightingTab(QWidget):
         slider = QSlider(Qt.Orientation.Horizontal)
         slider.setRange(lo, hi)
         slider.setValue(val)
-        slider.valueChanged.connect(lambda v: lbl.setText(f"{title}: {v}"))
+        slider.valueChanged.connect(lambda v: (lbl.setText(f"{title}: {v}"), self._maybe_auto_apply()))
         box.addWidget(lbl)
         box.addWidget(slider)
         return slider, box
@@ -119,6 +129,11 @@ class LightingTab(QWidget):
         self._color = QColor(r, g, b)
         self.random_cb.setChecked(False)
         self.preview.set_uniform_color(r, g, b)
+        self._maybe_auto_apply()
+
+    def _maybe_auto_apply(self) -> None:
+        if self.auto_cb.isChecked():
+            self._auto_timer.start()
 
     def _pick_color(self) -> None:
         c = QColorDialog.getColor(self._color, self, "Select Backlight Color")
