@@ -1,0 +1,151 @@
+"""Lighting Mode tab for all 22 KB884L RGB effects."""
+
+from __future__ import annotations
+
+from PyQt6.QtCore import Qt, pyqtSignal
+from PyQt6.QtGui import QColor
+from PyQt6.QtWidgets import (
+    QCheckBox,
+    QColorDialog,
+    QComboBox,
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QPushButton,
+    QSlider,
+    QVBoxLayout,
+    QWidget,
+)
+
+from ..protocol import LIGHTING_MODE_NAMES, LightingConfig, LightingMode
+from .keyboard_widget import KeyboardWidget
+
+PRESET_COLORS = [
+    ("Cyan", (0, 206, 201)),
+    ("Violet", (108, 92, 231)),
+    ("Crimson", (231, 76, 60)),
+    ("Emerald", (46, 204, 113)),
+    ("Amber", (243, 156, 18)),
+    ("White", (255, 255, 255)),
+]
+
+
+class LightingTab(QWidget):
+    applyRequested = pyqtSignal(object)  # LightingConfig
+
+    def __init__(self, parent=None) -> None:
+        super().__init__(parent)
+        self._color = QColor(0, 206, 201)
+
+        root = QVBoxLayout(self)
+        root.setSpacing(14)
+
+        self.preview = KeyboardWidget()
+        self.preview.set_uniform_color(0, 206, 201)
+        root.addWidget(self.preview, 3)
+
+        card = QFrame()
+        card.setObjectName("Card")
+        cl = QVBoxLayout(card)
+        cl.setSpacing(12)
+
+        row1 = QHBoxLayout()
+        row1.addWidget(QLabel("Effect Mode:"))
+        self.mode_combo = QComboBox()
+        for mode, name in LIGHTING_MODE_NAMES.items():
+            self.mode_combo.addItem(name, mode)
+        self.mode_combo.setCurrentIndex(5)  # Colourful
+        row1.addWidget(self.mode_combo, 1)
+
+        self.random_cb = QCheckBox("Random Color")
+        self.random_cb.setChecked(True)
+        row1.addWidget(self.random_cb)
+
+        self.color_btn = QPushButton("Pick Color")
+        self.color_btn.clicked.connect(self._pick_color)
+        row1.addWidget(self.color_btn)
+        cl.addLayout(row1)
+
+        swatch_row = QHBoxLayout()
+        swatch_row.addWidget(QLabel("Quick Swatches:"))
+        for label, (r, g, b) in PRESET_COLORS:
+            btn = QPushButton(label)
+            btn.setStyleSheet(
+                f"background-color: rgb({r},{g},{b}); color: {'#111' if r+g+b > 420 else '#fff'}; border: none;"
+            )
+            btn.clicked.connect(lambda _=False, rgb=(r, g, b): self._set_rgb(*rgb))
+            swatch_row.addWidget(btn)
+        swatch_row.addStretch()
+        cl.addLayout(swatch_row)
+
+        sliders = QHBoxLayout()
+        self.bright_slider, bright_box = self._make_slider("Brightness", 0, 5, 5)
+        self.speed_slider, speed_box = self._make_slider("Speed", 0, 5, 3)
+        sliders.addLayout(bright_box)
+        sliders.addLayout(speed_box)
+
+        dir_box = QVBoxLayout()
+        dir_box.addWidget(QLabel("Direction"))
+        self.dir_combo = QComboBox()
+        self.dir_combo.addItems(["Left → Right", "Right → Left", "Up → Down", "Down → Up"])
+        dir_box.addWidget(self.dir_combo)
+        sliders.addLayout(dir_box)
+        cl.addLayout(sliders)
+
+        actions = QHBoxLayout()
+        actions.addStretch()
+        apply_btn = QPushButton("Apply Lighting")
+        apply_btn.setObjectName("AccentBtn")
+        apply_btn.clicked.connect(self._emit_apply)
+        actions.addWidget(apply_btn)
+        cl.addLayout(actions)
+
+        root.addWidget(card, 2)
+
+    def _make_slider(self, title: str, lo: int, hi: int, val: int):
+        box = QVBoxLayout()
+        lbl = QLabel(f"{title}: {val}")
+        slider = QSlider(Qt.Orientation.Horizontal)
+        slider.setRange(lo, hi)
+        slider.setValue(val)
+        slider.valueChanged.connect(lambda v: lbl.setText(f"{title}: {v}"))
+        box.addWidget(lbl)
+        box.addWidget(slider)
+        return slider, box
+
+    def _set_rgb(self, r: int, g: int, b: int) -> None:
+        self._color = QColor(r, g, b)
+        self.random_cb.setChecked(False)
+        self.preview.set_uniform_color(r, g, b)
+
+    def _pick_color(self) -> None:
+        c = QColorDialog.getColor(self._color, self, "Select Backlight Color")
+        if c.isValid():
+            self._set_rgb(c.red(), c.green(), c.blue())
+
+    def current_config(self) -> LightingConfig:
+        mode = self.mode_combo.currentData()
+        return LightingConfig(
+            mode=mode if isinstance(mode, LightingMode) else LightingMode.COLOURFUL,
+            r=self._color.red(),
+            g=self._color.green(),
+            b=self._color.blue(),
+            random_color=self.random_cb.isChecked(),
+            brightness=self.bright_slider.value(),
+            speed=self.speed_slider.value(),
+            direction=self.dir_combo.currentIndex(),
+        )
+
+    def load_config(self, cfg: LightingConfig) -> None:
+        idx = self.mode_combo.findData(cfg.mode)
+        if idx >= 0:
+            self.mode_combo.setCurrentIndex(idx)
+        self._color = QColor(cfg.r, cfg.g, cfg.b)
+        self.random_cb.setChecked(cfg.random_color)
+        self.bright_slider.setValue(cfg.brightness)
+        self.speed_slider.setValue(cfg.speed)
+        self.dir_combo.setCurrentIndex(cfg.direction)
+        self.preview.set_uniform_color(cfg.r, cfg.g, cfg.b)
+
+    def _emit_apply(self) -> None:
+        self.applyRequested.emit(self.current_config())
