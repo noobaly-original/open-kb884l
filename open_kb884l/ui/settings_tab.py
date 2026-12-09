@@ -1,12 +1,13 @@
-"""Settings, Profile Manager, and HID Packet Inspector tab."""
+"""Settings, Startup/Tray, Profile Manager, and HID Packet Inspector tab."""
 
 from __future__ import annotations
 
 import datetime
-from pathlib import Path
+import sys
 
 from PyQt6.QtCore import pyqtSignal
 from PyQt6.QtWidgets import (
+    QCheckBox,
     QFileDialog,
     QFrame,
     QHBoxLayout,
@@ -21,22 +22,52 @@ from PyQt6.QtWidgets import (
 
 from ..hid_transport import PacketLogEntry
 from ..profiles import get_profiles_dir, list_profiles
+from ..settings import AppSettings, is_autostart_enabled, set_autostart_enabled
 
 
 class SettingsTab(QWidget):
     saveProfileRequested = pyqtSignal(str)
     loadProfileRequested = pyqtSignal(str)
     resetLightingRequested = pyqtSignal()
+    settingsChanged = pyqtSignal(object)  # AppSettings
+    minimizeToTrayRequested = pyqtSignal()
 
-    def __init__(self, parent=None) -> None:
+    def __init__(self, settings: AppSettings | None = None, parent=None) -> None:
         super().__init__(parent)
+        self._settings = settings or AppSettings()
+
         root = QHBoxLayout(self)
         root.setSpacing(14)
 
-        # Left: Profile Manager & Device Actions
-        left = QFrame()
-        left.setObjectName("Card")
-        ll = QVBoxLayout(left)
+        # Left: Startup & Tray + Profile Manager + Device Actions
+        left_col = QVBoxLayout()
+        left_col.setSpacing(12)
+
+        startup_card = QFrame()
+        startup_card.setObjectName("Card")
+        sl = QVBoxLayout(startup_card)
+        sl.setSpacing(8)
+        sl.addWidget(QLabel("Startup & System Tray"))
+
+        self.autostart_cb = QCheckBox("Start at Windows logon (minimized to tray)")
+        self.autostart_cb.setEnabled(sys.platform == "win32")
+        self.autostart_cb.setChecked(is_autostart_enabled())
+        self.autostart_cb.toggled.connect(self._on_autostart_toggled)
+        sl.addWidget(self.autostart_cb)
+
+        self.tray_close_cb = QCheckBox("Minimize to system tray when closing window")
+        self.tray_close_cb.setChecked(self._settings.minimize_to_tray)
+        self.tray_close_cb.toggled.connect(self._on_tray_close_toggled)
+        sl.addWidget(self.tray_close_cb)
+
+        tray_btn = QPushButton("Minimize to Tray Now")
+        tray_btn.clicked.connect(self.minimizeToTrayRequested.emit)
+        sl.addWidget(tray_btn)
+        left_col.addWidget(startup_card)
+
+        prof_card = QFrame()
+        prof_card.setObjectName("Card")
+        ll = QVBoxLayout(prof_card)
         ll.addWidget(QLabel("Saved Profiles"))
 
         self.profile_list = QListWidget()
@@ -59,8 +90,9 @@ class SettingsTab(QWidget):
         reset_btn.setObjectName("DangerBtn")
         reset_btn.clicked.connect(self._confirm_reset)
         ll.addWidget(reset_btn)
+        left_col.addWidget(prof_card, 1)
 
-        root.addWidget(left, 1)
+        root.addLayout(left_col, 1)
 
         # Right: Live HID Packet Inspector
         right = QFrame()
@@ -82,6 +114,16 @@ class SettingsTab(QWidget):
 
         root.addWidget(right, 2)
         self.refresh_profiles()
+
+    def _on_autostart_toggled(self, checked: bool) -> None:
+        if not set_autostart_enabled(checked, tray=True):
+            self.autostart_cb.blockSignals(True)
+            self.autostart_cb.setChecked(is_autostart_enabled())
+            self.autostart_cb.blockSignals(False)
+
+    def _on_tray_close_toggled(self, checked: bool) -> None:
+        self._settings.minimize_to_tray = checked
+        self.settingsChanged.emit(self._settings)
 
     def refresh_profiles(self) -> None:
         self.profile_list.clear()

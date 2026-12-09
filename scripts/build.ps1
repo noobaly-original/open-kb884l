@@ -11,13 +11,15 @@ Write-Host "Building --onedir bundle (for installer)..."
 pyinstaller --noconfirm --clean --windowed --onedir `
     --name "open-kb884l" `
     --icon "assets\open-kb884l.ico" `
+    --add-data "assets\open-kb884l.ico;assets" `
     --paths "." `
     open_kb884l\main.py
 
 Write-Host "Building --onefile portable executable..."
 pyinstaller --noconfirm --clean --windowed --onefile `
-    --name "open-kb884l-0.1.0-portable" `
+    --name "open-kb884l-0.1.1-portable" `
     --icon "assets\open-kb884l.ico" `
+    --add-data "assets\open-kb884l.ico;assets" `
     --paths "." `
     open_kb884l\main.py
 
@@ -35,4 +37,4 @@ Write-Host "Compiling Windows installer with $Iscc..."
 & $Iscc "installer\open-kb884l.iss"
 
 Write-Host "Build complete:"
-Get-ChildItem "dist\open-kb884l\open-kb884l.exe", "dist\open-kb884l-0.1.0-portable.exe", "dist\installer\open-kb884l-Setup-0.1.0.exe"
+Get-ChildItem "dist\open-kb884l\open-kb884l.exe", "dist\open-kb884l-0.1.1-portable.exe", "dist\installer\open-kb884l-Setup-0.1.1.exe"

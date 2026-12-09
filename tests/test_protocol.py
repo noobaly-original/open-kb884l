@@ -39,9 +39,10 @@ class TestProtocol(unittest.TestCase):
 
     def test_per_key_payload(self):
         pkts = build_per_key_payload({1: (255, 0, 128), 2: (0, 255, 0)})
-        self.assertEqual(len(pkts), 8)
+        self.assertEqual(len(pkts), 9)
         self.assertTrue(all(len(p) == 64 for p in pkts))
-        self.assertEqual(pkts[0][:8], bytes([1, 255, 0, 128, 2, 0, 255, 0]))
+        self.assertEqual(pkts[0][4:12], bytes([1, 255, 0, 128, 2, 0, 255, 0]))
+        self.assertEqual(pkts[-1][62:64], b"\xaa\x55")
 
     def test_keymap_payload_trailer(self):
         pkts = build_keymap_payload({1: KeyBinding(action=KeyActionType.DISABLE)})

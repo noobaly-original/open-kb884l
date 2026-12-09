@@ -1,5 +1,5 @@
 #define MyAppName "open-kb884l"
-#define MyAppVersion "0.1.0"
+#define MyAppVersion "0.1.1"
 #define MyAppPublisher "open-kb884l contributors"
 #define MyAppURL "https://github.com/noobaly-original/open-kb884l"
 #define MyAppExeName "open-kb884l.exe"
@@ -31,6 +31,10 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "autostart"; Description: "Start open-kb884l minimized in system tray at Windows logon"; GroupDescription: "Startup:"
+
+[Registry]
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "open-kb884l"; ValueData: """{app}\{#MyAppExeName}"" --tray"; Flags: uninsdeletevalue; Tasks: autostart
 
 [Files]
 Source: "..\dist\open-kb884l\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

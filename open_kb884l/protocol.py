@@ -33,6 +33,7 @@ class LightingMode(IntEnum):
     LED_OFF = 20
     INWARDS = 21
     FLOWERINESS = 22
+    CUSTOM_PER_KEY = 0x80
 
 
 LIGHTING_MODE_NAMES: Dict[LightingMode, str] = {
@@ -58,6 +59,7 @@ LIGHTING_MODE_NAMES: Dict[LightingMode, str] = {
     LightingMode.LED_OFF: "LED Off",
     LightingMode.INWARDS: "Inwards",
     LightingMode.FLOWERINESS: "Floweriness",
+    LightingMode.CUSTOM_PER_KEY: "Custom Per-Key",
 }
 
 
@@ -172,8 +174,27 @@ def build_per_key_select_packet(chunks: int = 8) -> bytes:
     return make_cmd_packet(0x04, 0x20, 0, 0, 0, 0, 0, 0, chunks & 0xFF)
 
 
+def build_per_key_save_select_packet(chunks: int = 9) -> bytes:
+    return make_cmd_packet(0x04, 0x23, 0, 0, 0, 0, 0, 0, chunks & 0xFF)
+
+
 def build_per_key_payload(colors: Dict[int, Tuple[int, int, int]]) -> List[bytes]:
-    """Pack `{light_index: (r, g, b)}` into 8 x 64-byte packets (512 bytes)."""
+    """Pack `{light_index: (r, g, b)}` into 9 x 64-byte indexed packets (576 bytes, 0x04 0x23)."""
+    buf = bytearray(576)
+    for light_idx, (r, g, b) in colors.items():
+        if 0 <= light_idx < 143:
+            off = light_idx * 4
+            buf[off] = light_idx & 0xFF
+            buf[off + 1] = max(0, min(255, r))
+            buf[off + 2] = max(0, min(255, g))
+            buf[off + 3] = max(0, min(255, b))
+    buf[574] = 0xAA
+    buf[575] = 0x55
+    return [bytes(buf[i : i + 64]) for i in range(0, 576, 64)]
+
+
+def build_per_key_live_payload(colors: Dict[int, Tuple[int, int, int]]) -> List[bytes]:
+    """Pack `{light_index: (r, g, b)}` into 8 x 64-byte packets (512 bytes, 0x04 0x20)."""
     buf = bytearray(512)
     pos = 0
     for light_idx in sorted(colors.keys()):
@@ -279,8 +300,41 @@ class KB884LController:
             return False
         return self.transport.send_feature_packet(build_save_packet())
 
-    def apply_per_key_rgb(self, colors: Dict[int, Tuple[int, int, int]]) -> bool:
+    def apply_per_key_rgb(
+        self,
+        colors: Dict[int, Tuple[int, int, int]],
+        brightness: int = 5,
+        activate_mode: bool = True,
+    ) -> bool:
         packets = build_per_key_payload(colors)
+        if not self.transport.send_feature_packet(build_begin_packet()):
+            return False
+        if not self.transport.send_feature_packet(build_per_key_save_select_packet(len(packets))):
+            return False
+        for pkt in packets:
+            if not self.transport.send_feature_packet(pkt, delay_ms=5, check_ack=False):
+                return False
+        if not self.transport.send_feature_packet(build_commit_packet()):
+            return False
+        if not self.transport.send_feature_packet(build_save_packet()):
+            return False
+        if activate_mode:
+            return self.apply_lighting(
+                LightingConfig(
+                    mode=LightingMode.CUSTOM_PER_KEY,
+                    r=0,
+                    g=0,
+                    b=0,
+                    random_color=False,
+                    brightness=max(0, min(5, brightness)),
+                    speed=5,
+                    direction=0,
+                )
+            )
+        return True
+
+    def apply_per_key_live(self, colors: Dict[int, Tuple[int, int, int]]) -> bool:
+        packets = build_per_key_live_payload(colors)
         if not self.transport.send_feature_packet(build_per_key_select_packet(len(packets))):
             return False
         for pkt in packets:

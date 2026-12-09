@@ -42,8 +42,9 @@ Write operations follow a standard 4-step sequence:
 | Begin | `04 18` | Starts a configuration transaction |
 | Commit | `04 02` | Commits buffered configuration |
 | Save | `04 F0` | Persists changes to flash |
-| Lighting Mode | `04 13 ... 01` | 64-byte payload: `[mode, R, G, B, 0,0,0,0, random, brightness, speed, direction, 0,0, 0xAA, 0x55]` |
-| Per-Key RGB | `04 20 ... 08` (or `03`) | 512 bytes (8 × 64-byte packets): sequence of `[light_index, R, G, B]` entries |
+| Lighting Mode | `04 13 ... 01` | 64-byte payload: `[mode, R, G, B, 0,0,0,0, random, brightness, speed, direction, 0,0, 0xAA, 0x55]` (`mode=0x80` activates Custom Per-Key) |
+| Per-Key RGB (Flash) | `04 23 ... 09` | 576 bytes (9 × 64-byte packets, `0xAA 0x55` at end): indexed 4-byte slots `[light_index, R, G, B]` at `light_index * 4` |
+| Per-Key RGB (Live) | `04 20 ... 08` (or `03`) | 512 bytes (8 × 64-byte packets): packed `[light_index, R, G, B]` entries |
 | Top Layer Keymap | `04 11 ... 09` | 640 bytes (10 × 64-byte packets, `0xAA 0x55` at end): 4-byte slot per `key_index` |
 | Fn Layer Keymap | `04 27 ... 09` | 640 bytes (10 × 64-byte packets, `0xAA 0x55` at end): 4-byte slot per `key_index` |
 | Macro Upload | `04 19` / `04 15 ... <chunks>` | Chunked 64-byte macro event list ending with `0xAA 0x55` |

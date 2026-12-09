@@ -1,26 +1,62 @@
-"""Main application window with sidebar navigation and async HID worker."""
+"""Main application window with sidebar navigation, system tray, and async HID worker."""
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Callable
 
-from PyQt6.QtCore import QObject, Qt, QThread, pyqtSignal
+from PyQt6.QtCore import QObject, QThread, pyqtSignal
+from PyQt6.QtGui import QAction, QCloseEvent, QColor, QIcon, QPainter, QPixmap
 from PyQt6.QtWidgets import (
+    QApplication,
     QButtonGroup,
     QFrame,
     QHBoxLayout,
     QLabel,
     QMainWindow,
+    QMenu,
     QPushButton,
     QStackedWidget,
     QStatusBar,
+    QSystemTrayIcon,
     QVBoxLayout,
     QWidget,
 )
 
 from ..hid_transport import PacketLogEntry, create_transport
 from ..profiles import KeyboardProfile, load_profile, save_profile
+from ..protocol import KB884LController, LightingConfig, LightingMode
+from ..settings import AppSettings, load_settings, save_settings
+from .keymap_tab import KeymapTab
+from .lcd_tab import LcdTab
+from .lighting_tab import LightingTab
+from .macro_tab import MacroTab
+from .perkey_tab import PerKeyTab
+from .settings_tab import SettingsTab
+
+
+def resolve_app_icon() -> QIcon:
+    """Load assets/open-kb884l.ico from source or PyInstaller bundle, with fallback."""
+    candidates = []
+    if getattr(sys, "frozen", False) and hasattr(sys, "_MEIPASS"):
+        candidates.append(Path(sys._MEIPASS) / "assets" / "open-kb884l.ico")
+    candidates.append(Path(__file__).resolve().parents[2] / "assets" / "open-kb884l.ico")
+    for p in candidates:
+        if p.exists():
+            return QIcon(str(p))
+
+    pix = QPixmap(64, 64)
+    pix.fill(QColor(0, 0, 0, 0))
+    painter = QPainter(pix)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setBrush(QColor("#161821"))
+    painter.setPen(QColor("#00cec9"))
+    painter.drawRoundedRect(4, 4, 56, 56, 12, 12)
+    painter.setBrush(QColor("#00cec9"))
+    painter.drawRoundedRect(14, 24, 36, 20, 4, 4)
+    painter.end()
+    return QIcon(pix)
 
 
 class _TaskSignals(QObject):
@@ -44,21 +80,17 @@ class _HidWorker(QThread):
         self._signals.finished.emit(self._label, ok)
 
 
-from ..protocol import KB884LController
-from .keymap_tab import KeymapTab
-from .lcd_tab import LcdTab
-from .lighting_tab import LightingTab
-from .macro_tab import MacroTab
-from .perkey_tab import PerKeyTab
-from .settings_tab import SettingsTab
-
-
 class MainWindow(QMainWindow):
     def __init__(self, demo: bool = False) -> None:
         super().__init__()
         self.setWindowTitle("open-kb884l — Havit KB884L Configurator")
         self.resize(1120, 740)
+        self._app_icon = resolve_app_icon()
+        self.setWindowIcon(self._app_icon)
 
+        self._settings: AppSettings = load_settings()
+        self._quitting = False
+        self._tray_notified = False
         self._signals = _TaskSignals()
         self._active_worker: _HidWorker | None = None
         self._demo = demo
@@ -118,7 +150,7 @@ class MainWindow(QMainWindow):
         self.keymap_tab = KeymapTab()
         self.macro_tab = MacroTab()
         self.lcd_tab = LcdTab()
-        self.settings_tab = SettingsTab()
+        self.settings_tab = SettingsTab(settings=self._settings)
 
         pages = [
             ("Lighting", self.lighting_tab),
@@ -126,7 +158,7 @@ class MainWindow(QMainWindow):
             ("Key Remap", self.keymap_tab),
             ("Macros", self.macro_tab),
             ("TFT LCD", self.lcd_tab),
-            ("Profiles & Logs", self.settings_tab),
+            ("Settings & Logs", self.settings_tab),
         ]
 
         self._nav_group = QButtonGroup(self)
@@ -148,8 +180,92 @@ class MainWindow(QMainWindow):
         outer.addLayout(body, 1)
 
         self.setStatusBar(QStatusBar())
+        self._setup_tray()
         self._wire_signals()
         self._update_badge()
+
+    def _setup_tray(self) -> None:
+        self.tray_icon: QSystemTrayIcon | None = None
+        if not QSystemTrayIcon.isSystemTrayAvailable():
+            return
+        tray = QSystemTrayIcon(self._app_icon, self)
+        tray.setToolTip("open-kb884l — Havit KB884L")
+
+        menu = QMenu()
+        open_act = QAction("Open open-kb884l", self)
+        open_act.triggered.connect(self.restore_from_tray)
+        menu.addAction(open_act)
+
+        quick_menu = menu.addMenu("Quick Lighting")
+        for label, cfg in [
+            ("Colourful", LightingConfig(mode=LightingMode.COLOURFUL, random_color=True, brightness=5, speed=3)),
+            ("Static Cyan", LightingConfig(mode=LightingMode.STATIC, r=0, g=206, b=201, random_color=False, brightness=5)),
+            ("Custom Per-Key", LightingConfig(mode=LightingMode.CUSTOM_PER_KEY, random_color=False, brightness=5)),
+            ("LED Off", LightingConfig(mode=LightingMode.LED_OFF, random_color=False, brightness=0)),
+        ]:
+            act = QAction(label, self)
+            act.triggered.connect(
+                lambda _=False, c=cfg, lbl=label: self._run_hid(
+                    f"Lighting ({lbl})", lambda: self._controller.apply_lighting(c)
+                )
+            )
+            quick_menu.addAction(act)
+
+        sync_act = QAction("Sync LCD Clock", self)
+        sync_act.triggered.connect(
+            lambda: self._run_hid("Sync LCD Clock", lambda: self._controller.sync_clock(0))
+        )
+        menu.addAction(sync_act)
+        menu.addSeparator()
+
+        quit_act = QAction("Quit", self)
+        quit_act.triggered.connect(self.quit_application)
+        menu.addAction(quit_act)
+
+        tray.setContextMenu(menu)
+        tray.activated.connect(self._on_tray_activated)
+        tray.show()
+        self.tray_icon = tray
+
+    def _on_tray_activated(self, reason: QSystemTrayIcon.ActivationReason) -> None:
+        if reason in (
+            QSystemTrayIcon.ActivationReason.Trigger,
+            QSystemTrayIcon.ActivationReason.DoubleClick,
+        ):
+            self.restore_from_tray()
+
+    def restore_from_tray(self) -> None:
+        self.showNormal()
+        self.raise_()
+        self.activateWindow()
+
+    def minimize_to_tray(self) -> None:
+        self.hide()
+        if self.tray_icon and not self._tray_notified:
+            self._tray_notified = True
+            self.tray_icon.showMessage(
+                "open-kb884l",
+                "Running in the system tray. Click the tray icon to reopen.",
+                QSystemTrayIcon.MessageIcon.Information,
+                2500,
+            )
+
+    def quit_application(self) -> None:
+        self._quitting = True
+        self._transport.close()
+        if self.tray_icon:
+            self.tray_icon.hide()
+        QApplication.quit()
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        if not self._quitting and self._settings.minimize_to_tray and self.tray_icon is not None:
+            event.ignore()
+            self.minimize_to_tray()
+            return
+        self._transport.close()
+        if self.tray_icon:
+            self.tray_icon.hide()
+        super().closeEvent(event)
 
     def _wire_signals(self) -> None:
         self._signals.finished.connect(self._on_task_done)
@@ -160,7 +276,10 @@ class MainWindow(QMainWindow):
             lambda cfg: self._run_hid("Apply Lighting", lambda: self._controller.apply_lighting(cfg))
         )
         self.perkey_tab.applyRequested.connect(
-            lambda cols: self._run_hid("Apply Per-Key RGB", lambda: self._controller.apply_per_key_rgb(cols))
+            lambda cols, br: self._run_hid(
+                "Apply Per-Key RGB",
+                lambda: self._controller.apply_per_key_rgb(cols, brightness=br, activate_mode=True),
+            )
         )
         self.keymap_tab.applyRequested.connect(
             lambda bm, fn: self._run_hid("Apply Keymap", lambda: self._controller.apply_keymap(bm, fn))
@@ -184,6 +303,12 @@ class MainWindow(QMainWindow):
         )
         self.settings_tab.saveProfileRequested.connect(self._save_profile)
         self.settings_tab.loadProfileRequested.connect(self._load_profile)
+        self.settings_tab.settingsChanged.connect(self._on_settings_changed)
+        self.settings_tab.minimizeToTrayRequested.connect(self.minimize_to_tray)
+
+    def _on_settings_changed(self, settings: AppSettings) -> None:
+        self._settings = settings
+        save_settings(settings)
 
     def _on_packet_logged(self, entry: PacketLogEntry) -> None:
         self._signals.packetLogged.emit(entry)
