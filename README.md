@@ -17,7 +17,19 @@ An open-source, lightweight, modern replacement driver and configurator for the 
 
 ## Installation
 
-### Windows (Recommended)
+### Windows (Installer / Portable EXE)
+
+Download **`open-kb884l-Setup-0.1.0.exe`** (Windows Installer) or **`open-kb884l-0.1.0-portable.exe`** (standalone portable executable) from the [GitHub Releases](https://github.com/noobaly-original/open-kb884l/releases) page.
+
+### Building the EXE & Installer from Source (Windows)
+
+```powershell
+pip install -r requirements.txt pyinstaller
+# Requires Inno Setup 6 (winget install JRSoftware.InnoSetup)
+.\scripts\build.ps1
+```
+
+### Windows (From Source)
 
 ```bash
 git clone https://github.com/noobaly-original/open-kb884l.git
