@@ -87,8 +87,8 @@ class LightingTab(QWidget):
         cl.addLayout(swatch_row)
 
         sliders = QHBoxLayout()
-        self.bright_slider, bright_box = self._make_slider("Brightness", 0, 5, 5)
-        self.speed_slider, speed_box = self._make_slider("Speed", 0, 5, 3)
+        self.bright_slider, self.bright_lbl, bright_box = self._make_slider("Brightness", 0, 5, 5)
+        self.speed_slider, self.speed_lbl, speed_box = self._make_slider("Speed", 0, 5, 3)
         sliders.addLayout(bright_box)
         sliders.addLayout(speed_box)
 
@@ -123,7 +123,7 @@ class LightingTab(QWidget):
         slider.valueChanged.connect(lambda v: (lbl.setText(f"{title}: {v}"), self._maybe_auto_apply()))
         box.addWidget(lbl)
         box.addWidget(slider)
-        return slider, box
+        return slider, lbl, box
 
     def _set_rgb(self, r: int, g: int, b: int) -> None:
         self._color = QColor(r, g, b)
@@ -154,15 +154,31 @@ class LightingTab(QWidget):
         )
 
     def load_config(self, cfg: LightingConfig) -> None:
-        idx = self.mode_combo.findData(cfg.mode)
-        if idx >= 0:
-            self.mode_combo.setCurrentIndex(idx)
-        self._color = QColor(cfg.r, cfg.g, cfg.b)
-        self.random_cb.setChecked(cfg.random_color)
-        self.bright_slider.setValue(cfg.brightness)
-        self.speed_slider.setValue(cfg.speed)
-        self.dir_combo.setCurrentIndex(cfg.direction)
-        self.preview.set_uniform_color(cfg.r, cfg.g, cfg.b)
+        widgets = (
+            self.mode_combo,
+            self.random_cb,
+            self.bright_slider,
+            self.speed_slider,
+            self.dir_combo,
+        )
+        for w in widgets:
+            w.blockSignals(True)
+        try:
+            idx = self.mode_combo.findData(cfg.mode)
+            if idx >= 0:
+                self.mode_combo.setCurrentIndex(idx)
+            self._color = QColor(cfg.r, cfg.g, cfg.b)
+            self.random_cb.setChecked(cfg.random_color)
+            self.bright_slider.setValue(cfg.brightness)
+            self.bright_lbl.setText(f"Brightness: {cfg.brightness}")
+            self.speed_slider.setValue(cfg.speed)
+            self.speed_lbl.setText(f"Speed: {cfg.speed}")
+            self.dir_combo.setCurrentIndex(cfg.direction)
+            self.preview.set_uniform_color(cfg.r, cfg.g, cfg.b)
+        finally:
+            for w in widgets:
+                w.blockSignals(False)
+            self._auto_timer.stop()
 
     def _emit_apply(self) -> None:
         self.applyRequested.emit(self.current_config())

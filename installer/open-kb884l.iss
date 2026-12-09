@@ -1,5 +1,5 @@
 #define MyAppName "open-kb884l"
-#define MyAppVersion "0.1.3"
+#define MyAppVersion "0.1.4"
 #define MyAppPublisher "open-kb884l contributors"
 #define MyAppURL "https://github.com/noobaly-original/open-kb884l"
 #define MyAppExeName "open-kb884l.exe"

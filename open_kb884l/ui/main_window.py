@@ -348,15 +348,14 @@ class MainWindow(QMainWindow):
                 self.keymap_tab.load_layers(prof.top_keymap, prof.fn_keymap)
                 if prof.macros:
                     self.macro_tab.load_macros(prof.macros)
+                self.lighting_tab._auto_timer.stop()
+                self.perkey_tab._auto_timer.stop()
                 if (
                     self._settings.auto_apply_on_startup
                     and self._transport.is_connected
                     and not self._transport.is_demo
                 ):
-                    self._run_hid(
-                        "Startup Lighting",
-                        lambda: self._controller.apply_lighting(prof.lighting),
-                    )
+                    self._reapply_last_colors()
             except Exception:
                 pass
 
