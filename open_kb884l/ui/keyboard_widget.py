@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import html
 from typing import Dict, Optional, Set, Tuple
 
 from PyQt6.QtCore import QRectF, Qt, pyqtSignal
@@ -9,6 +10,20 @@ from PyQt6.QtGui import QColor, QFont, QMouseEvent, QPainter, QPaintEvent, QPen
 from PyQt6.QtWidgets import QWidget
 
 from ..layout import KB884L_HEIGHT, KB884L_KEYS, KB884L_WIDTH, KeyDef
+
+
+_COMPACT_LABELS = {
+    "CONTROL": "CTRL",
+    "INSERT": "INS",
+    "PAGE UP": "PGUP",
+    "PAGE DOWN": "PGDN",
+    "BACKSPACE": "BKSP",
+}
+
+
+def _format_key_label(raw: str) -> str:
+    txt = html.unescape(raw).upper()
+    return _COMPACT_LABELS.get(txt, txt)
 
 
 class KeyboardWidget(QWidget):
@@ -148,7 +163,11 @@ class KeyboardWidget(QWidget):
             # Label
             painter.setFont(key_font)
             painter.setPen(QColor("#e8ebf4"))
-            painter.drawText(rect.adjusted(2, 1, -2, -4), Qt.AlignmentFlag.AlignCenter, key.label.upper())
+            painter.drawText(
+                rect.adjusted(2, 1, -2, -4),
+                Qt.AlignmentFlag.AlignCenter,
+                _format_key_label(key.label),
+            )
 
             # Optional remapped badge
             if key.key_index in self._badges:

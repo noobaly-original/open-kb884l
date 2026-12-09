@@ -26,10 +26,20 @@ def get_settings_path() -> Path:
     return get_config_dir() / "settings.json"
 
 
+def get_state_path() -> Path:
+    return get_config_dir() / "state.json"
+
+
 @dataclass
 class AppSettings:
     minimize_to_tray: bool = True
     start_minimized: bool = True
+    auto_apply_on_startup: bool = False
+    per_key_brightness: int = 5
+    auto_apply_perkey: bool = False
+    active_tab: int = 0
+    window_width: int = 1160
+    window_height: int = 760
     last_profile_path: str = ""
 
 
@@ -43,6 +53,12 @@ def load_settings(path: Path | None = None) -> AppSettings:
         return AppSettings(
             minimize_to_tray=bool(data.get("minimize_to_tray", True)),
             start_minimized=bool(data.get("start_minimized", True)),
+            auto_apply_on_startup=bool(data.get("auto_apply_on_startup", False)),
+            per_key_brightness=max(1, min(5, int(data.get("per_key_brightness", 5)))),
+            auto_apply_perkey=bool(data.get("auto_apply_perkey", False)),
+            active_tab=max(0, int(data.get("active_tab", 0))),
+            window_width=max(800, int(data.get("window_width", 1160))),
+            window_height=max(560, int(data.get("window_height", 760))),
             last_profile_path=str(data.get("last_profile_path", "")),
         )
     except Exception:

@@ -46,6 +46,7 @@ class SettingsTab(QWidget):
         startup_card = QFrame()
         startup_card.setObjectName("Card")
         sl = QVBoxLayout(startup_card)
+        sl.setContentsMargins(16, 14, 16, 14)
         sl.setSpacing(8)
         sl.addWidget(QLabel("Startup & System Tray"))
 
@@ -60,6 +61,11 @@ class SettingsTab(QWidget):
         self.tray_close_cb.toggled.connect(self._on_tray_close_toggled)
         sl.addWidget(self.tray_close_cb)
 
+        self.auto_apply_cb = QCheckBox("Re-apply saved lighting config on startup")
+        self.auto_apply_cb.setChecked(self._settings.auto_apply_on_startup)
+        self.auto_apply_cb.toggled.connect(self._on_auto_apply_toggled)
+        sl.addWidget(self.auto_apply_cb)
+
         tray_btn = QPushButton("Minimize to Tray Now")
         tray_btn.clicked.connect(self.minimizeToTrayRequested.emit)
         sl.addWidget(tray_btn)
@@ -68,6 +74,8 @@ class SettingsTab(QWidget):
         prof_card = QFrame()
         prof_card.setObjectName("Card")
         ll = QVBoxLayout(prof_card)
+        ll.setContentsMargins(16, 14, 16, 14)
+        ll.setSpacing(8)
         ll.addWidget(QLabel("Saved Profiles"))
 
         self.profile_list = QListWidget()
@@ -123,6 +131,10 @@ class SettingsTab(QWidget):
 
     def _on_tray_close_toggled(self, checked: bool) -> None:
         self._settings.minimize_to_tray = checked
+        self.settingsChanged.emit(self._settings)
+
+    def _on_auto_apply_toggled(self, checked: bool) -> None:
+        self._settings.auto_apply_on_startup = checked
         self.settingsChanged.emit(self._settings)
 
     def refresh_profiles(self) -> None:

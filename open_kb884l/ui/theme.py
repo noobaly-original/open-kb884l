@@ -8,6 +8,10 @@ QMainWindow, QWidget {
     font-size: 13px;
 }
 
+QLabel, QCheckBox {
+    background-color: transparent;
+}
+
 QFrame#Card {
     background-color: #1b1e28;
     border: 1px solid #272b38;
@@ -49,18 +53,32 @@ QPushButton {
     background-color: #252a38;
     color: #e6e8ef;
     border: 1px solid #32384b;
-    border-radius: 8px;
-    padding: 7px 14px;
+    border-radius: 9px;
+    padding: 8px 16px;
+    min-height: 18px;
+    margin: 2px;
     font-weight: 600;
 }
 
 QPushButton:hover {
     background-color: #2e3446;
-    border-color: #464e68;
+    border-color: #4b5470;
+}
+
+QPushButton:checked {
+    background-color: #6c5ce7;
+    color: #ffffff;
+    border-color: #7d6ff0;
 }
 
 QPushButton:pressed {
     background-color: #1e222e;
+}
+
+QPushButton:disabled {
+    background-color: #1a1d27;
+    color: #5d6479;
+    border-color: #252936;
 }
 
 QPushButton#PrimaryBtn {
@@ -97,8 +115,9 @@ QComboBox, QSpinBox, QLineEdit {
     background-color: #141720;
     color: #e6e8ef;
     border: 1px solid #2e3345;
-    border-radius: 7px;
-    padding: 6px 10px;
+    border-radius: 8px;
+    padding: 7px 10px;
+    min-height: 18px;
 }
 
 QComboBox:hover, QSpinBox:hover, QLineEdit:hover {

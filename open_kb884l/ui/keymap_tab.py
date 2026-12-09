@@ -41,9 +41,11 @@ class KeymapTab(QWidget):
         card = QFrame()
         card.setObjectName("Card")
         cl = QVBoxLayout(card)
+        cl.setContentsMargins(16, 14, 16, 14)
         cl.setSpacing(10)
 
         top_row = QHBoxLayout()
+        top_row.setSpacing(8)
         top_row.addWidget(QLabel("Layer:"))
         self.layer_combo = QComboBox()
         self.layer_combo.addItems(["Top Layer", "Fn Layer"])

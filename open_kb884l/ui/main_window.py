@@ -27,7 +27,7 @@ from PyQt6.QtWidgets import (
 from ..hid_transport import PacketLogEntry, create_transport
 from ..profiles import KeyboardProfile, load_profile, save_profile
 from ..protocol import KB884LController, LightingConfig, LightingMode
-from ..settings import AppSettings, load_settings, save_settings
+from ..settings import AppSettings, get_state_path, load_settings, save_settings
 from .keymap_tab import KeymapTab
 from .lcd_tab import LcdTab
 from .lighting_tab import LightingTab
@@ -84,11 +84,10 @@ class MainWindow(QMainWindow):
     def __init__(self, demo: bool = False) -> None:
         super().__init__()
         self.setWindowTitle("open-kb884l — Havit KB884L Configurator")
-        self.resize(1120, 740)
+        self._settings: AppSettings = load_settings()
+        self.resize(self._settings.window_width, self._settings.window_height)
         self._app_icon = resolve_app_icon()
         self.setWindowIcon(self._app_icon)
-
-        self._settings: AppSettings = load_settings()
         self._quitting = False
         self._tray_notified = False
         self._signals = _TaskSignals()
@@ -106,9 +105,10 @@ class MainWindow(QMainWindow):
         # Header bar
         header = QFrame()
         header.setObjectName("HeaderBar")
-        header.setFixedHeight(54)
+        header.setFixedHeight(58)
         hl = QHBoxLayout(header)
-        hl.setContentsMargins(18, 0, 18, 0)
+        hl.setContentsMargins(20, 8, 20, 8)
+        hl.setSpacing(12)
 
         title = QLabel("open-kb884l")
         title.setStyleSheet("font-size: 17px; font-weight: 800; color: #00cec9;")
@@ -158,7 +158,7 @@ class MainWindow(QMainWindow):
             ("Key Remap", self.keymap_tab),
             ("Macros", self.macro_tab),
             ("TFT LCD", self.lcd_tab),
-            ("Settings & Logs", self.settings_tab),
+            ("Settings && Logs", self.settings_tab),
         ]
 
         self._nav_group = QButtonGroup(self)
@@ -182,6 +182,7 @@ class MainWindow(QMainWindow):
         self.setStatusBar(QStatusBar())
         self._setup_tray()
         self._wire_signals()
+        self._restore_persistent_state()
         self._update_badge()
 
     def _setup_tray(self) -> None:
@@ -252,12 +253,14 @@ class MainWindow(QMainWindow):
 
     def quit_application(self) -> None:
         self._quitting = True
+        self._save_persistent_state()
         self._transport.close()
         if self.tray_icon:
             self.tray_icon.hide()
         QApplication.quit()
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        self._save_persistent_state()
         if not self._quitting and self._settings.minimize_to_tray and self.tray_icon is not None:
             event.ignore()
             self.minimize_to_tray()
@@ -272,21 +275,10 @@ class MainWindow(QMainWindow):
         self._signals.lcdProgress.connect(self.lcd_tab.set_progress)
         self._signals.packetLogged.connect(self.settings_tab.append_log)
 
-        self.lighting_tab.applyRequested.connect(
-            lambda cfg: self._run_hid("Apply Lighting", lambda: self._controller.apply_lighting(cfg))
-        )
-        self.perkey_tab.applyRequested.connect(
-            lambda cols, br: self._run_hid(
-                "Apply Per-Key RGB",
-                lambda: self._controller.apply_per_key_rgb(cols, brightness=br, activate_mode=True),
-            )
-        )
-        self.keymap_tab.applyRequested.connect(
-            lambda bm, fn: self._run_hid("Apply Keymap", lambda: self._controller.apply_keymap(bm, fn))
-        )
-        self.macro_tab.uploadRequested.connect(
-            lambda slot, m: self._run_hid("Upload Macro", lambda: self._controller.upload_macro(slot, m))
-        )
+        self.lighting_tab.applyRequested.connect(self._on_apply_lighting)
+        self.perkey_tab.applyRequested.connect(self._on_apply_perkey)
+        self.keymap_tab.applyRequested.connect(self._on_apply_keymap)
+        self.macro_tab.uploadRequested.connect(self._on_upload_macro)
         self.lcd_tab.clockSyncRequested.connect(
             lambda slot: self._run_hid("Sync LCD Clock", lambda: self._controller.sync_clock(slot))
         )
@@ -305,6 +297,75 @@ class MainWindow(QMainWindow):
         self.settings_tab.loadProfileRequested.connect(self._load_profile)
         self.settings_tab.settingsChanged.connect(self._on_settings_changed)
         self.settings_tab.minimizeToTrayRequested.connect(self.minimize_to_tray)
+
+    def _on_apply_lighting(self, cfg: LightingConfig) -> None:
+        self._save_persistent_state()
+        self._run_hid("Apply Lighting", lambda: self._controller.apply_lighting(cfg))
+
+    def _on_apply_perkey(self, cols: dict, br: int) -> None:
+        self._save_persistent_state()
+        self._run_hid(
+            "Apply Per-Key RGB",
+            lambda: self._controller.apply_per_key_rgb(cols, brightness=br, activate_mode=True),
+        )
+
+    def _on_apply_keymap(self, bm: dict, fn: bool) -> None:
+        self._save_persistent_state()
+        self._run_hid("Apply Keymap", lambda: self._controller.apply_keymap(bm, fn))
+
+    def _on_upload_macro(self, slot: int, macro) -> None:
+        self._save_persistent_state()
+        self._run_hid("Upload Macro", lambda: self._controller.upload_macro(slot, macro))
+
+    def _restore_persistent_state(self) -> None:
+        tab_idx = min(self._settings.active_tab, max(0, self.stack.count() - 1))
+        self.stack.setCurrentIndex(tab_idx)
+        btn = self._nav_group.button(tab_idx)
+        if btn:
+            btn.setChecked(True)
+        self.perkey_tab.bright_slider.setValue(self._settings.per_key_brightness)
+        self.perkey_tab.auto_cb.setChecked(self._settings.auto_apply_perkey)
+
+        state_path = get_state_path()
+        if state_path.exists():
+            try:
+                prof = load_profile(state_path)
+                self.lighting_tab.load_config(prof.lighting)
+                if prof.per_key_colors:
+                    self.perkey_tab.load_colors(prof.per_key_colors)
+                self.keymap_tab.load_layers(prof.top_keymap, prof.fn_keymap)
+                if prof.macros:
+                    self.macro_tab.load_macros(prof.macros)
+                if (
+                    self._settings.auto_apply_on_startup
+                    and self._transport.is_connected
+                    and not self._transport.is_demo
+                ):
+                    self._run_hid(
+                        "Startup Lighting",
+                        lambda: self._controller.apply_lighting(prof.lighting),
+                    )
+            except Exception:
+                pass
+
+    def _save_persistent_state(self) -> None:
+        self._settings.per_key_brightness = self.perkey_tab.bright_slider.value()
+        self._settings.auto_apply_perkey = self.perkey_tab.auto_cb.isChecked()
+        self._settings.active_tab = self.stack.currentIndex()
+        self._settings.window_width = self.width()
+        self._settings.window_height = self.height()
+        save_settings(self._settings)
+
+        top, fn = self.keymap_tab.get_layers()
+        state = KeyboardProfile(
+            name="last_state",
+            lighting=self.lighting_tab.current_config(),
+            per_key_colors=self.perkey_tab.get_colors(),
+            top_keymap=top,
+            fn_keymap=fn,
+            macros=self.macro_tab.get_macros(),
+        )
+        save_profile(state, get_state_path())
 
     def _on_settings_changed(self, settings: AppSettings) -> None:
         self._settings = settings

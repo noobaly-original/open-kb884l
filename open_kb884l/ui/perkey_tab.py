@@ -67,10 +67,12 @@ class PerKeyTab(QWidget):
         card = QFrame()
         card.setObjectName("Card")
         cl = QVBoxLayout(card)
+        cl.setContentsMargins(16, 14, 16, 14)
         cl.setSpacing(10)
 
-        # Row 1: Tools + RGB + Hex + Brightness
+        # Row 1: Tools + Color Picker + RGB + Hex
         row1 = QHBoxLayout()
+        row1.setSpacing(8)
         self._tool_group = QButtonGroup(self)
         self._tool_group.setExclusive(True)
         for tid, label in [("brush", "Brush"), ("eyedropper", "Eyedropper"), ("eraser", "Eraser")]:
@@ -98,12 +100,29 @@ class PerKeyTab(QWidget):
             row1.addWidget(spin)
 
         self.hex_edit = QLineEdit("#00CEC9")
-        self.hex_edit.setFixedWidth(78)
+        self.hex_edit.setFixedWidth(82)
         self.hex_edit.editingFinished.connect(self._on_hex_edited)
         row1.addWidget(self.hex_edit)
+        row1.addStretch()
+        cl.addLayout(row1)
 
+        # Row 2: Swatches + Brightness + Zone Quick-Paint
+        row2 = QHBoxLayout()
+        row2.setSpacing(8)
+        row2.addWidget(QLabel("Swatches:"))
+        for hex_code, rgb in _SWATCHES:
+            sw = QPushButton()
+            sw.setFixedSize(24, 24)
+            sw.setToolTip(hex_code)
+            sw.setStyleSheet(
+                f"background-color: rgb({rgb[0]},{rgb[1]},{rgb[2]}); border: 1px solid #444; border-radius: 6px; padding: 0; margin: 1px;"
+            )
+            sw.clicked.connect(lambda _=False, c=rgb: self._set_brush(*c))
+            row2.addWidget(sw)
+
+        row2.addSpacing(8)
         self.bright_lbl = QLabel("Brightness: 5")
-        row1.addWidget(self.bright_lbl)
+        row2.addWidget(self.bright_lbl)
         self.bright_slider = QSlider(Qt.Orientation.Horizontal)
         self.bright_slider.setRange(1, 5)
         self.bright_slider.setValue(5)
@@ -111,23 +130,9 @@ class PerKeyTab(QWidget):
         self.bright_slider.valueChanged.connect(
             lambda v: self.bright_lbl.setText(f"Brightness: {v}")
         )
-        row1.addWidget(self.bright_slider)
-        cl.addLayout(row1)
+        row2.addWidget(self.bright_slider)
 
-        # Row 2: Swatches + Zone Quick-Paint
-        row2 = QHBoxLayout()
-        row2.addWidget(QLabel("Swatches:"))
-        for hex_code, rgb in _SWATCHES:
-            sw = QPushButton()
-            sw.setFixedSize(22, 22)
-            sw.setToolTip(hex_code)
-            sw.setStyleSheet(
-                f"background-color: rgb({rgb[0]},{rgb[1]},{rgb[2]}); border: 1px solid #444; border-radius: 4px; padding: 0;"
-            )
-            sw.clicked.connect(lambda _=False, c=rgb: self._set_brush(*c))
-            row2.addWidget(sw)
-
-        row2.addSpacing(12)
+        row2.addSpacing(8)
         row2.addWidget(QLabel("Zones:"))
         for z_name in ("WASD", "Arrows", "F-Row", "Numbers", "Modifiers"):
             zb = QPushButton(z_name)
@@ -136,8 +141,10 @@ class PerKeyTab(QWidget):
         row2.addStretch()
         cl.addLayout(row2)
 
-        # Row 3: Presets + Undo/Redo + Auto-Apply + Apply
+        # Row 3: Presets
         row3 = QHBoxLayout()
+        row3.setSpacing(8)
+        row3.addWidget(QLabel("Presets:"))
         for p_name, fn in [
             ("WASD+Arrows", self._preset_wasd),
             ("Rainbow", self._preset_rainbow),
@@ -149,23 +156,28 @@ class PerKeyTab(QWidget):
             pb = QPushButton(p_name)
             pb.clicked.connect(fn)
             row3.addWidget(pb)
-
         row3.addStretch()
+        cl.addLayout(row3)
+
+        # Row 4: Undo/Redo + Auto-Apply + Apply
+        row4 = QHBoxLayout()
+        row4.setSpacing(8)
         self.undo_btn = QPushButton("Undo")
         self.undo_btn.clicked.connect(self._undo)
         self.redo_btn = QPushButton("Redo")
         self.redo_btn.clicked.connect(self._redo)
-        row3.addWidget(self.undo_btn)
-        row3.addWidget(self.redo_btn)
+        row4.addWidget(self.undo_btn)
+        row4.addWidget(self.redo_btn)
 
         self.auto_cb = QCheckBox("Auto-Apply")
-        row3.addWidget(self.auto_cb)
+        row4.addWidget(self.auto_cb)
+        row4.addStretch()
 
         apply_btn = QPushButton("Apply Per-Key RGB")
         apply_btn.setObjectName("AccentBtn")
         apply_btn.clicked.connect(self._emit_apply)
-        row3.addWidget(apply_btn)
-        cl.addLayout(row3)
+        row4.addWidget(apply_btn)
+        cl.addLayout(row4)
 
         root.addWidget(card, 2)
 
@@ -177,7 +189,7 @@ class PerKeyTab(QWidget):
         sp = QSpinBox()
         sp.setRange(0, 255)
         sp.setValue(initial)
-        sp.setFixedWidth(58)
+        sp.setFixedWidth(78)
         sp.valueChanged.connect(self._on_rgb_spin_changed)
         return sp
 

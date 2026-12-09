@@ -7,8 +7,8 @@ import sys
 
 from PyQt6.QtWidgets import QApplication, QSystemTrayIcon
 
-from .ui.main_window import MainWindow, resolve_app_icon
-from .ui.theme import DARK_QSS
+from open_kb884l.ui.main_window import MainWindow, resolve_app_icon
+from open_kb884l.ui.theme import DARK_QSS
 
 
 def main(argv=None) -> int:
@@ -21,16 +21,27 @@ def main(argv=None) -> int:
         action="store_true",
         help="Start minimized in the system tray",
     )
+    parser.add_argument(
+        "--check-only",
+        action="store_true",
+        help="Initialize GUI, process events once, and exit cleanly (for build verification)",
+    )
     args = parser.parse_args(argv)
 
     app = QApplication(sys.argv)
     app.setApplicationName("open-kb884l")
     app.setWindowIcon(resolve_app_icon())
     app.setStyleSheet(DARK_QSS)
-    if QSystemTrayIcon.isSystemTrayAvailable():
+    if QSystemTrayIcon.isSystemTrayAvailable() and not args.check_only:
         app.setQuitOnLastWindowClosed(False)
 
     win = MainWindow(demo=args.demo)
+    if args.check_only:
+        win.show()
+        app.processEvents()
+        win.quit_application()
+        return 0
+
     if args.tray and win.tray_icon is not None:
         win.hide()
     else:

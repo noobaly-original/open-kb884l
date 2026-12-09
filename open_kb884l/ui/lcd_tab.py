@@ -55,6 +55,7 @@ class LcdTab(QWidget):
         left = QFrame()
         left.setObjectName("Card")
         ll = QVBoxLayout(left)
+        ll.setContentsMargins(16, 14, 16, 14)
         ll.setSpacing(10)
 
         ll.addWidget(QLabel("160×96 TFT LCD Preview"))
@@ -118,6 +119,8 @@ class LcdTab(QWidget):
         right = QFrame()
         right.setObjectName("Card")
         rl = QVBoxLayout(right)
+        rl.setContentsMargins(16, 14, 16, 14)
+        rl.setSpacing(10)
         rl.addWidget(QLabel("Animation Frames (max 255)"))
         self.frame_list = QListWidget()
         self.frame_list.currentRowChanged.connect(self._on_frame_selected)

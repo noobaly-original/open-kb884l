@@ -47,9 +47,11 @@ class LightingTab(QWidget):
         card = QFrame()
         card.setObjectName("Card")
         cl = QVBoxLayout(card)
+        cl.setContentsMargins(16, 14, 16, 14)
         cl.setSpacing(12)
 
         row1 = QHBoxLayout()
+        row1.setSpacing(8)
         row1.addWidget(QLabel("Effect Mode:"))
         self.mode_combo = QComboBox()
         for mode, name in LIGHTING_MODE_NAMES.items():

@@ -13,15 +13,15 @@ pyinstaller --noconfirm --clean --windowed --onedir `
     --icon "assets\open-kb884l.ico" `
     --add-data "assets\open-kb884l.ico;assets" `
     --paths "." `
-    open_kb884l\main.py
+    run_app.py
 
 Write-Host "Building --onefile portable executable..."
 pyinstaller --noconfirm --clean --windowed --onefile `
-    --name "open-kb884l-0.1.1-portable" `
+    --name "open-kb884l-0.1.2-portable" `
     --icon "assets\open-kb884l.ico" `
     --add-data "assets\open-kb884l.ico;assets" `
     --paths "." `
-    open_kb884l\main.py
+    run_app.py
 
 $IsccPaths = @(
     "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
@@ -37,4 +37,4 @@ Write-Host "Compiling Windows installer with $Iscc..."
 & $Iscc "installer\open-kb884l.iss"
 
 Write-Host "Build complete:"
-Get-ChildItem "dist\open-kb884l\open-kb884l.exe", "dist\open-kb884l-0.1.1-portable.exe", "dist\installer\open-kb884l-Setup-0.1.1.exe"
+Get-ChildItem "dist\open-kb884l\open-kb884l.exe", "dist\open-kb884l-0.1.2-portable.exe", "dist\installer\open-kb884l-Setup-0.1.2.exe"
